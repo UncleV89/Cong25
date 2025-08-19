@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Диаграмма Ганта — Подготовка конференции (вертикальная)</title>
+  <style>
+    :root {
+      --bg: #0a0b12;
+      --bg2: #0f1020;
+      --panel: #101225;
+      --text: #f2f4f8;
+      --muted: #b7c0ce;
+      --primary: #7aa2ff;     /* акцент 1 */
+      --secondary: #b07aff;   /* акцент 2 */
+      --ok: #4ad295;
+      --warn: #ffd166;
+      --grid: rgba(255,255,255,.09);
+      --radius: 16px;
+      --row-h: 56px;          /* ширина строки (по вертикали времени это ширина левой панели) */
+      --time-col: 90px;       /* ширина колонки времени слева */
+      --day: 30px;            /* высота одного дня по оси времени */
+      --shadow: 0 18px 40px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; color: var(--text);
+      font: 16px/1.4 Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(122,162,255,.18), transparent),
+        radial-gradient(1200px 700px at 110% -10%, rgba(176,122,255,.16), transparent),
+        linear-gradient(180deg, var(--bg), var(--bg2) 60%, #0a0b12);
+    }
+    .wrap { max-width: 1100px; margin: 16px auto 56px; padding: 0 12px; }
+
+    /* Верхняя плашка с живым таймером */
+    .hero {
+      position: sticky; top: 8px; z-index: 5; border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(122,162,255,.18), rgba(176,122,255,.16));
+      border: 1px solid rgba(255,255,255,.10); box-shadow: var(--shadow);
+      padding: 16px 14px 12px; backdrop-filter: blur(6px);
+    }
+    .hero h1 { margin: 0 0 4px; font-size: clamp(20px, 4.5vw, 28px); letter-spacing: .2px; }
+    .hero .grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .hero .muted { color: var(--muted); font-size: 13px; }
+    .hero .row { display:flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+    .pill { border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 6px 10px; font-size: 13px; background: rgba(0,0,0,.18); }
+    .pill.ok { color: #cfeadf; background: rgba(74,210,149,.14); border-color: rgba(74,210,149,.45); }
+    .pill.warn { color: #fff1ce; background: rgba(255,209,102,.18); border-color: rgba(255,209,102,.55); }
+
+    /* Вертикальная диаграмма */
+    .board { display:grid; grid-template-columns: var(--time-col) 1fr; gap: 0; margin-top: 14px; border-radius: var(--radius); overflow: hidden; border: 1px solid rgba(255,255,255,.08); box-shadow: var(--shadow); }
+    .time-col { background: #0e1020; position: relative; }
+    .time-track { position: relative; }
+    .time-grid { position:absolute; inset:0; background:
+        repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--day) - 1px), var(--grid) calc(var(--day) - 1px), var(--grid) var(--day)); pointer-events:none; }
+    .time-label { position:absolute; left: 6px; transform: translateY(-50%); font-size: 12px; color: var(--muted); }
+
+    .content { background: linear-gradient(180deg, #0f1226, #0d1020); overflow: auto; }
+    .row { display:grid; grid-template-columns: 1fr; position: relative; border-bottom: 1px dashed rgba(255,255,255,.08); }
+    .row:last-child { border-bottom: none; }
+    .stage { padding: 10px 12px; font-weight: 600; font-size: 14px; color: #e8edff; }
+    .lane { position: relative; }
+    .bar { position:absolute; left: 10px; right: 10px; border-radius: 12px; min-height: 22px; display:flex; align-items:center; gap:8px; padding: 6px 10px;
+           background: linear-gradient(180deg, rgba(122,162,255,.18), rgba(122,162,255,.10)); border:1px solid rgba(122,162,255,.45); box-shadow: 0 10px 22px rgba(122,162,255,.18); }
+    .bar.ok { background: linear-gradient(180deg, rgba(74,210,149,.18), rgba(74,210,149,.10)); border-color: rgba(74,210,149,.5); box-shadow: 0 10px 22px rgba(74,210,149,.18); }
+    .bar.milestone { min-height: 12px; height: 12px; border-radius: 6px; background: linear-gradient(180deg, rgba(255,209,102,.25), rgba(255,209,102,.12)); border-color: rgba(255,209,102,.7); }
+    .title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge { font-size: 11px; color: #cfeadf; background: rgba(74,210,149,.12); border: 1px solid rgba(74,210,149,.45); padding: 2px 6px; border-radius: 999px; }
+
+    .today-line { position:absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--warn), transparent); box-shadow: 0 0 0 2px rgba(255,209,102,.08); }
+    .today-badge { position: absolute; right: 8px; transform: translateY(-100%); font-size: 12px; background: #332c12; color: #ffd166; border: 1px solid #6b5610; padding: 2px 8px; border-radius: 10px; }
+
+    /* Низ страницы: легенда и примечания */
+    .footer { margin-top: 18px; padding: 12px; border-radius: var(--radius); background: linear-gradient(135deg, rgba(122,162,255,.12), rgba(176,122,255,.10)); border: 1px solid rgba(255,255,255,.08); }
+    .legend { display:flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .dot { width: 12px; height: 12px; border-radius: 6px; display:inline-block; margin-right: 6px; background: var(--primary); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+    .dot.ok { background: var(--ok); }
+    .dot.milestone { background: var(--warn); }
+
+    @media (max-width: 640px) {
+      :root { --day: 26px; --time-col: 68px; }
+      .stage { font-size: 13px; }
+      .title { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <h1>Подготовка конференции — диаграмма Ганта</h1>
+      <div class="grid">
+        <div class="row">
+          <span class="pill" id="todayPill">Сегодня: —</span>
+          <span class="pill warn" id="countdownPill">До начала: —</span>
+          <span class="pill ok" id="currentStagePill">Текущий этап: —</span>
+        </div>
+        <div class="muted">Конференция состоится <strong>1–2 ноября 2025</strong> (День X = 1 ноября). Шкала — дни.</div>
+      </div>
+    </section>
+
+    <section class="board" id="board">
+      <div class="time-col">
+        <div class="time-track" id="timeTrack"></div>
+        <div class="time-grid"></div>
+      </div>
+      <div class="content" id="content"></div>
+    </section>
+
+    <section class="footer">
+      <div class="legend">
+        <span><i class="dot"></i>Действие</span>
+        <span><i class="dot ok"></i>Результат / чекпоинт</span>
+        <span><i class="dot milestone"></i>Милстоун (один день)</span>
+      </div>
+      <p class="muted" style="margin-top:8px">Заметки: строка «9 месяц» интерпретирована как ≈ 9×4.345 = 39 недель ≈ 274 дня до Дня X. При необходимости скорректируйте дату в массиве данных. Вся дополнительная информация перенесена вниз, чтобы верхняя часть была максимально компактной на мобильных.</p>
+    </section>
+  </div>
+
+  <script>
+    // ===== Конфигурация =====
+    const confStart = new Date('2025-11-01T00:00:00'); // День X
+    const confEnd   = new Date('2025-11-02T23:59:59');
+
+    // Источник данных (объединено в одну таблицу, без разделения «От Ивана»)
+    // Поля: stage, weeks (смещение в неделях до Дня X), durW (длительность в неделях), title, result, kind
+    const items = [
+      // Старт подготовки
+      {stage:'Старт подготовки', weeks:-12, durW:1, title:'Встреча стратегической команды', result:'Утверждённая тема, цели и площадки', kind:'action'},
+      {stage:'Старт подготовки', weeks:-12, durW:1, title:'Поиск спикеров и команд прославления', result:'', kind:'action'},
+      {stage:'Старт подготовки', weeks:-12, durW:0.1, title:'Название конференции', result:'Название утверждено', kind:'ok'},
+      {stage:'Старт подготовки', weeks:-12, durW:0.6, title:'Определение координатора', result:'', kind:'action'},
+
+      // Работа с лидерами
+      {stage:'Работа с лидерами', weeks:-10, durW:1, title:'Встреча с лидерами церкви', result:'Содержание/расписание конференции', kind:'action'},
+      {stage:'Работа с лидерами', weeks:-10, durW:0.1, title:'Утверждённый список ответственных', result:'', kind:'ok'},
+
+      // Техническая подготовка
+      {stage:'Техническая подготовка', weeks:-8, durW:1, title:'Создание регистрационной формы', result:'Готова форма регистрации', kind:'action'},
+      {stage:'Техническая подготовка', weeks:-8, durW:1, title:'Разработка дизайна для конференции', result:'Шаблоны для презентаций и анонсов', kind:'action'},
+
+      // Запуск регистрации
+      {stage:'Запуск регистрации', weeks:-6, durW:0.8, title:'Открытие регистрации', result:'Старт регистрации', kind:'action'},
+      {stage:'Запуск регистрации', weeks:-6, durW:1, title:'Публикация анонсов (ТГ, служения, ДГ)', result:'Первые посты и напоминания', kind:'action'},
+
+      // Промо / Спикеры / Прославление
+      {stage:'Промо / Спикеры / Прославление', weeks:-4, durW:1, title:'Подтверждение спикеров и команд', result:'Утверждены спикеры и темы', kind:'action'},
+      {stage:'Промо / Спикеры / Прославление', weeks:-4, durW:1, title:'Сбор тем и описаний семинаров', result:'Утверждённое расписание', kind:'action'},
+      {stage:'Промо / Спикеры / Прославление', weeks:-4, durW:1, title:'Подготовка мерча', result:'Дизайн мерча', kind:'action'},
+
+      // Повышение взноса
+      {stage:'Повышение взноса', weeks:-(3/7), durW:(1/7), title:'Повышение взноса', result:'Список участников', kind:'milestone'},
+
+      // День X и пост-ивент
+      {stage:'День X', weeks:0, durW:(2/7), title:'Проведение конференции (1–2 ноября)', result:'', kind:'milestone'},
+
+      {stage:'Завершение и анализ', weeks:(1/7), durW:1, title:'Публикация итогов и фото', result:'Итоговый пост в соцсетях', kind:'action'},
+      {stage:'Завершение и анализ', weeks:(1/7), durW:0.6, title:'Рефлексия', result:'Список улучшений', kind:'ok'},
+      {stage:'Завершение и анализ', weeks:(1/7), durW:0.8, title:'Сбор обратной связи / отзывов / свидетельств', result:'', kind:'action'},
+
+      // Блоки, ранее «От Ивана» (объединены)
+      {stage:'Молитва', weeks:-12, durW:1, title:'Организация молитвы за конференцию', result:'Евр 11', kind:'action'},
+      {stage:'Визуал', weeks:-11, durW:1, title:'Определение отв. за дизайн и ТЗ', result:'Запуск подготовки дизайна и первой афиши', kind:'action'},
+      {stage:'Подготовка продвижения', weeks:-11, durW:1, title:'Создание «сетки продвижения»', result:'Понимание дат и содержания публикаций', kind:'action'},
+      {stage:'Начало прогрева', weeks:-(9*4.345), durW:1, title:'Первый анонс в церкви', result:'Люди заранее оповещены', kind:'action'},
+      {stage:'Организационные задачи', weeks:-5, durW:1, title:'Распределение ключевых ответственных (еда/порядок/медиа...)', result:'Старт проработки направлений, сбор команд', kind:'action'},
+      {stage:'Организационные задачи', weeks:-3.5, durW:1, title:'Утверждение помощников ответственных', result:'Понимание, что все задачи закрыты', kind:'action'},
+      {stage:'Контроль', weeks:-2.5, durW:0.8, title:'Пробежаться ядром по всем пунктам', result:'Проверка сроков и узких мест', kind:'action'},
+      {stage:'Контроль', weeks:-1, durW:0.6, title:'Финальный созвон ядра', result:'Спокойствие, что всё схвачено', kind:'action'},
+    ];
+
+    // ===== Утилиты дат =====
+    const DAY_MS = 24*60*60*1000;
+    const fmtDate = (d) => d.toLocaleDateString('ru-RU', { day:'2-digit', month:'2-digit', year:'numeric' });
+
+    function fromWeeks(weeks) { // weeks до Дня X
+      const ms = weeks * 7 * DAY_MS;
+      return new Date(confStart.getTime() + ms);
+    }
+    function addDays(date, days) { return new Date(date.getTime() + days*DAY_MS); }
+
+    // Подготовим элементы с реальными датами
+    const enriched = items.map(it => {
+      const start = fromWeeks(it.weeks);
+      const days = Math.max(1, Math.round((it.durW||1)*7));
+      let end = addDays(start, days-1);
+      // Ограничим окончание конференции по confEnd для Дня X
+      if (it.stage === 'День X') end = confEnd;
+      return { ...it, start, end, days };
+    });
+
+    // Вычислим временные границы
+    const minDate = new Date(Math.min(...enriched.map(e => e.start.getTime())));
+    const maxDate = new Date(Math.max(...enriched.map(e => e.end.getTime()), confEnd.getTime()));
+
+    // ===== Рендер вертикальной шкалы =====
+    const dayPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--day')) || 30;
+    const timeTrack = document.getElementById('timeTrack');
+    const content = document.getElementById('content');
+
+    function daysBetween(a,b){ return Math.round((b - a)/DAY_MS); }
+
+    function renderTimeScale(){
+      timeTrack.innerHTML = '';
+      const totalDays = daysBetween(minDate, addDays(maxDate, 1));
+      timeTrack.style.height = (totalDays * dayPx) + 'px';
+
+      // Метки понедельников + 1-е числа месяца
+      let d = new Date(minDate);
+      d.setHours(0,0,0,0);
+      for(let i=0;i<totalDays;i++){
+        const y = i*dayPx;
+        // подпись
+        if (d.getDay() === 1 || d.getDate() === 1) { // Пн или 1-е число
+          const label = document.createElement('div');
+          label.className = 'time-label';
+          label.style.top = (y+1) + 'px';
+          const opts = { day:'2-digit', month:'short' };
+          label.textContent = d.toLocaleDateString('ru-RU', opts);
+          timeTrack.appendChild(label);
+        }
+        d = addDays(d, 1);
+      }
+    }
+
+    // ===== Группировка по Этапам (единая таблица) =====
+    function groupByStage(list){
+      const map = new Map();
+      list.forEach(it => {
+        if(!map.has(it.stage)) map.set(it.stage, []);
+        map.get(it.stage).push(it);
+      });
+      // сортируем элементы по дате
+      for (const arr of map.values()) arr.sort((a,b)=>a.start-b.start);
+      return Array.from(map.entries()).map(([stage, arr])=>({stage, items:arr}));
+    }
+
+    // ===== Построение строк и баров =====
+    function renderRows(){
+      content.innerHTML = '';
+      const rows = groupByStage(enriched);
+      const totalDays = daysBetween(minDate, addDays(maxDate,1));
+      const trackHeight = totalDays * dayPx;
+
+      rows.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const label = document.createElement('div');
+        label.className = 'stage';
+        label.textContent = r.stage;
+        const lane = document.createElement('div');
+        lane.className = 'lane';
+        lane.style.height = trackHeight + 'px';
+
+        r.items.forEach(it => {
+          const top = daysBetween(minDate, it.start) * dayPx;
+          const height = Math.max(dayPx*0.6, (daysBetween(it.start, addDays(it.end,1))) * dayPx);
+
+          const bar = document.createElement('div');
+          const isMilestone = (it.days <= 1) || it.kind==='milestone';
+          bar.className = 'bar' + (it.kind==='ok' ? ' ok' : (isMilestone ? ' milestone' : ''));
+          bar.style.top = top + 'px';
+          bar.style.height = (isMilestone ? Math.max(12, dayPx*0.35) : height) + 'px';
+          bar.title = `${it.title}
+${it.result?('Результат: '+it.result+'
+'):''}${fmtDate(it.start)} — ${fmtDate(it.end)}`;
+
+          const t = document.createElement('div');
+          t.className = 'title';
+          t.textContent = it.title;
+          bar.appendChild(t);
+          if (it.kind==='ok' && it.result){
+            const b = document.createElement('span'); b.className='badge'; b.textContent = '✅ ' + it.result; bar.appendChild(b);
+          }
+          lane.appendChild(bar);
+        });
+
+        row.appendChild(label);
+        row.appendChild(lane);
+        content.appendChild(row);
+      });
+
+      renderTodayLine();
+    }
+
+    // ===== Сегодняшний день и текущий этап =====
+    function inRange(d, a, b){ return d >= a && d <= b; }
+    function renderTodayLine(){
+      // удалить старые
+      [...content.querySelectorAll('.today-line, .today-badge')].forEach(n=>n.remove());
+
+      const now = new Date(); now.setHours(0,0,0,0);
+      const y = daysBetween(minDate, now) * dayPx;
+
+      // линия
+      const line = document.createElement('div');
+      line.className = 'today-line';
+      line.style.top = y + 'px';
+      content.appendChild(line);
+
+      // бейдж
+      const badge = document.createElement('div');
+      badge.className = 'today-badge';
+      badge.style.top = y + 'px';
+      badge.textContent = 'Сегодня';
+      content.appendChild(badge);
+
+      // определить текущий этап
+      const hit = enriched.find(it => inRange(now, it.start, it.end));
+      const stageText = document.getElementById('currentStagePill');
+      stageText.textContent = 'Текущий этап: ' + (hit ? hit.stage : (now < confStart ? 'Подготовка' : (now <= confEnd ? 'Проведение конференции' : 'Завершение')));
+    }
+
+    // ===== Живой таймер и шапка =====
+    function tickHeader(){
+      const now = new Date();
+      const todayPill = document.getElementById('todayPill');
+      const countdownPill = document.getElementById('countdownPill');
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      todayPill.textContent = `Сегодня: ${now.toLocaleString('ru-RU', {weekday:'long', day:'2-digit', month:'long', year:'numeric'})} · ${now.toLocaleTimeString('ru-RU')} (${tz})`;
+
+      const target = confStart;
+      const diff = target.getTime() - now.getTime();
+      if (diff > 0) {
+        const d = Math.floor(diff / DAY_MS);
+        const h = Math.floor((diff % DAY_MS) / (60*60*1000));
+        const m = Math.floor((diff % (60*60*1000)) / (60*1000));
+        const s = Math.floor((diff % (60*1000)) / 1000);
+        countdownPill.textContent = `До начала: ${d}д ${h}ч ${m}м ${s}с`;
+      } else if (now <= confEnd) {
+        countdownPill.textContent = 'Идёт конференция';
+      } else {
+        countdownPill.textContent = 'Конференция завершена';
+      }
+    }
+
+    // Первичная отрисовка
+    renderTimeScale();
+    renderRows();
+    tickHeader();
+
+    // Обновления каждые ~секунда и пересчёт линии сегодня раз в минуту
+    setInterval(tickHeader, 1000);
+    setInterval(renderTodayLine, 60*1000);
+
+    // Скролл к «сегодня», если период широкий
+    (function autoScrollToToday(){
+      const now = new Date(); now.setHours(0,0,0,0);
+      if (now < minDate || now > maxDate) return;
+      const y = ( (now - minDate) / DAY_MS ) * dayPx;
+      document.querySelector('.content').scrollTo({ top: Math.max(0, y - 120), behavior: 'smooth' });
+    })();
+  </script>
+</body>
+</html>
